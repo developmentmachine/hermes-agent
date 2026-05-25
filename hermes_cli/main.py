@@ -4757,12 +4757,7 @@ For more help on a command:
     gateway_uninstall.add_argument("--system", action="store_true", help="Target the Linux system-level gateway service")
 
     # gateway setup
-    gateway_setup = gateway_subparsers.add_parser("setup", help="Configure messaging platforms")
-    gateway_setup.add_argument(
-        "platform",
-        nargs="?",
-        help="Configure one platform directly (for example: weixin, wechat, telegram)",
-    )
+    gateway_subparsers.add_parser("setup", help="Configure messaging platforms")
 
     gateway_parser.set_defaults(func=cmd_gateway)
     

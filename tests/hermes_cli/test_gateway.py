@@ -147,47 +147,6 @@ def test_conflicting_systemd_units_warning(monkeypatch, tmp_path, capsys):
     assert "--system" in out
 
 
-def _stub_gateway_setup_environment(monkeypatch):
-    monkeypatch.setattr(gateway, "is_managed", lambda: False)
-    monkeypatch.setattr(gateway, "_is_service_installed", lambda: False)
-    monkeypatch.setattr(gateway, "_is_service_running", lambda: False)
-    monkeypatch.setattr(gateway, "supports_systemd_services", lambda: False)
-    monkeypatch.setattr(gateway, "is_macos", lambda: False)
-    monkeypatch.setattr(gateway, "get_env_value", lambda _name: "")
-
-
-def test_gateway_setup_platform_argument_dispatches_weixin_alias(monkeypatch):
-    _stub_gateway_setup_environment(monkeypatch)
-    calls = []
-
-    monkeypatch.setattr(gateway, "_setup_weixin", lambda: calls.append("weixin"))
-    monkeypatch.setattr(
-        gateway,
-        "prompt_choice",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("menu should be skipped")),
-    )
-
-    gateway.gateway_setup("wechat")
-
-    assert calls == ["weixin"]
-
-
-def test_gateway_setup_unknown_platform_prints_available_options(monkeypatch, capsys):
-    _stub_gateway_setup_environment(monkeypatch)
-    monkeypatch.setattr(
-        gateway,
-        "prompt_choice",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("menu should be skipped")),
-    )
-
-    gateway.gateway_setup("not-a-platform")
-
-    out = capsys.readouterr().out
-    assert "Unknown gateway platform: not-a-platform" in out
-    assert "Available platforms:" in out
-    assert "weixin" in out
-
-
 def test_install_linux_gateway_from_setup_system_choice_without_root_prints_followup(monkeypatch, capsys):
     monkeypatch.setattr(gateway, "prompt_linux_gateway_install_scope", lambda: "system")
     monkeypatch.setattr(gateway.os, "geteuid", lambda: 1000)
