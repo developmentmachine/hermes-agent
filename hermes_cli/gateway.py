@@ -1908,6 +1908,33 @@ _PLATFORMS = [
 ]
 
 
+_PLATFORM_ALIASES = {
+    "wechat": "weixin",
+    "wechat_personal": "weixin",
+    "personal_wechat": "weixin",
+    "weixin_personal": "weixin",
+    "wecom-callback": "wecom_callback",
+}
+
+
+def _normalize_platform_key(platform_key: str) -> str:
+    """Normalize gateway setup platform names and common aliases."""
+    key = str(platform_key or "").strip().lower().replace("-", "_")
+    return _PLATFORM_ALIASES.get(key, key)
+
+
+def _find_setup_platform(platform_key: str) -> dict | None:
+    """Find a platform entry by setup key or alias."""
+    normalized = _normalize_platform_key(platform_key)
+    for platform in _PLATFORMS:
+        if platform["key"] == normalized:
+            return platform
+    return None
+
+
+def _available_setup_platforms() -> str:
+    return ", ".join(platform["key"] for platform in _PLATFORMS)
+
 def _platform_status(platform: dict) -> str:
     """Return a plain-text status string for a platform.
 
@@ -2125,6 +2152,20 @@ def _setup_wecom():
     _setup_standard_platform(wecom_platform)
 
 
+def _setup_platform(platform: dict):
+    """Run the setup flow for a gateway platform entry."""
+    if platform["key"] == "whatsapp":
+        _setup_whatsapp()
+    elif platform["key"] == "signal":
+        _setup_signal()
+    elif platform["key"] == "weixin":
+        _setup_weixin()
+    elif platform["key"] == "feishu":
+        _setup_feishu()
+    else:
+        _setup_standard_platform(platform)
+
+
 def _is_service_installed() -> bool:
     """Check if the gateway is installed as a system service."""
     if supports_systemd_services():
@@ -2178,12 +2219,14 @@ def _is_service_running() -> bool:
 
 def _setup_weixin():
     """Interactive setup for Weixin / WeChat personal accounts."""
+    from hermes_constants import display_hermes_home
+
     print()
     print(color("  ─── 💬 Weixin / WeChat Setup ───", Colors.CYAN))
     print()
     print_info("  1. Hermes will open Tencent iLink QR login in this terminal.")
     print_info("  2. Use WeChat to scan and confirm the QR code.")
-    print_info("  3. Hermes will store the returned account_id/token in ~/.hermes/.env.")
+    print_info(f"  3. Hermes will store the returned account_id/token in {display_hermes_home()}/.env.")
     print_info("  4. This adapter supports native text, image, video, and document delivery.")
 
     existing_account = get_env_value("WEIXIN_ACCOUNT_ID")
@@ -2589,7 +2632,7 @@ def _setup_signal():
     print_info(f"  Groups: {'enabled' if get_env_value('SIGNAL_GROUP_ALLOWED_USERS') else 'disabled'}")
 
 
-def gateway_setup():
+def gateway_setup(platform_key: str | None = None):
     """Interactive setup for messaging platforms + gateway service."""
     if is_managed():
         managed_error("run gateway setup")
@@ -2629,33 +2672,33 @@ def gateway_setup():
         print_info("You'll be offered to install it after configuring platforms.")
 
     # ── Platform configuration loop ──
-    while True:
+    if platform_key:
+        platform = _find_setup_platform(platform_key)
+        if not platform:
+            print_error(f"Unknown gateway platform: {platform_key}")
+            print_info(f"Available platforms: {_available_setup_platforms()}")
+            return
         print()
         print_header("Messaging Platforms")
+        _setup_platform(platform)
+    else:
+        while True:
+            print()
+            print_header("Messaging Platforms")
 
-        menu_items = []
-        for plat in _PLATFORMS:
-            status = _platform_status(plat)
-            menu_items.append(f"{plat['label']}  ({status})")
-        menu_items.append("Done")
+            menu_items = []
+            for plat in _PLATFORMS:
+                status = _platform_status(plat)
+                menu_items.append(f"{plat['label']}  ({status})")
+            menu_items.append("Done")
 
-        choice = prompt_choice("Select a platform to configure:", menu_items, len(menu_items) - 1)
+            choice = prompt_choice("Select a platform to configure:", menu_items, len(menu_items) - 1)
 
-        if choice == len(_PLATFORMS):
-            break
+            if choice == len(_PLATFORMS):
+                break
 
-        platform = _PLATFORMS[choice]
-
-        if platform["key"] == "whatsapp":
-            _setup_whatsapp()
-        elif platform["key"] == "signal":
-            _setup_signal()
-        elif platform["key"] == "weixin":
-            _setup_weixin()
-        elif platform["key"] == "feishu":
-            _setup_feishu()
-        else:
-            _setup_standard_platform(platform)
+            platform = _PLATFORMS[choice]
+            _setup_platform(platform)
 
     # ── Post-setup: offer to install/restart gateway ──
     any_configured = any(
@@ -2760,7 +2803,7 @@ def gateway_command(args):
         return
 
     if subcmd == "setup":
-        gateway_setup()
+        gateway_setup(getattr(args, "platform", None))
         return
 
     # Service management commands
